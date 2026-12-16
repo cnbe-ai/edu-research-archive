@@ -16,6 +16,7 @@ import {
   BookOpen,
   Cloud,
   Database,
+  KeyRound,
   LogIn,
   LogOut,
   PenTool,
@@ -37,6 +38,9 @@ import ArchiveCard from './components/ArchiveCard';
 import IdeaCard from './components/IdeaCard';
 import DetailModal from './components/DetailModal';
 import ItemFormModal from './components/ItemFormModal';
+import AiSettingsPanel from './components/AiSettingsPanel';
+import AiIdeaGenerator from './components/AiIdeaGenerator';
+import { getSavedGeminiKey } from './utils/geminiApi';
 
 export default function App() {
   // 인증 상태
@@ -67,7 +71,19 @@ export default function App() {
   const [seeding, setSeeding] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
+  // 관리자 전용 AI API 키 설정 상태 (localStorage 기반)
+  const [isAiSettingsOpen, setIsAiSettingsOpen] = useState(false);
+  const [hasApiKey, setHasApiKey] = useState(() => Boolean(getSavedGeminiKey()));
+
   const isAdmin = isAdminUser(user);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setIsAiSettingsOpen(false);
+    } else {
+      setHasApiKey(Boolean(getSavedGeminiKey()));
+    }
+  }, [isAdmin]);
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -280,6 +296,16 @@ export default function App() {
     }
   };
 
+  // AI 생성 초고를 Firestore ideas 컬렉션에 바로 저장 (관리자 전용)
+  const handleSaveAiGeneratedIdea = async (payload) => {
+    if (!isAdmin) return;
+    await addDoc(collection(db, 'ideas'), {
+      ...payload,
+      createdAt: serverTimestamp(),
+    });
+    showToast('AI가 작성한 초고가 Firestore에 바로 저장되었습니다!');
+  };
+
   // 인기 태그 목록 (연구 자료 기준)
   const popularTags = useMemo(() => {
     const counts = {};
@@ -361,10 +387,32 @@ export default function App() {
             ) : user ? (
               <>
                 {isAdmin ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    관리자 인증됨
-                  </span>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setIsAiSettingsOpen((prev) => !prev)}
+                      className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all ${
+                        isAiSettingsOpen
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'border border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100'
+                      }`}
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      <span>AI 설정 (API 키)</span>
+                      {hasApiKey && (
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            isAiSettingsOpen ? 'bg-emerald-300' : 'bg-emerald-500'
+                          }`}
+                          title="API 키 저장됨"
+                        />
+                      )}
+                    </button>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      관리자 인증됨
+                    </span>
+                  </>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-3 py-1.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-stone-200">
                     <User className="h-3.5 w-3.5" />
@@ -435,6 +483,15 @@ export default function App() {
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
             <p className="leading-relaxed">{authError || dbError}</p>
           </div>
+        )}
+
+        {/* 관리자 전용 Gemini API 키 설정 패널 */}
+        {isAdmin && (
+          <AiSettingsPanel
+            isOpen={isAiSettingsOpen}
+            onClose={() => setIsAiSettingsOpen(false)}
+            onKeyChange={(saved) => setHasApiKey(saved)}
+          />
         )}
 
         {/* 인트로 배너 & 실시간 컬렉션 요약 */}
@@ -676,6 +733,16 @@ export default function App() {
             </div>
           )}
         </section>
+
+        {/* 콘텐츠 초고 & 아이디어 탭 전용: 관리자 AI 생성기 */}
+        {activeTab === 'ideas' && isAdmin && (
+          <AiIdeaGenerator
+            archives={archives}
+            hasApiKey={hasApiKey}
+            onOpenSettings={() => setIsAiSettingsOpen(true)}
+            onSaveToFirestore={handleSaveAiGeneratedIdea}
+          />
+        )}
 
         {/* 데이터 로딩 및 목록 렌더링 */}
         {dataLoading ? (
