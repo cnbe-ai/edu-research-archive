@@ -1,61 +1,86 @@
 import { useState, useEffect } from 'react';
-import { X, Save } from 'lucide-react';
-import { CATEGORIES, STATUS_OPTIONS } from '../data/sampleData';
+import { Link as LinkIcon, Save, X } from 'lucide-react';
+import { IDEA_STATUS_OPTIONS } from '../data/sampleData';
 
-const EMPTY_FORM = {
-  category: 'paper',
+const EMPTY_ARCHIVE = {
   title: '',
-  source: '',
-  status: 'idea',
   summary: '',
-  notes: '',
   tagsInput: '',
+  url: '',
 };
 
-export default function ItemFormModal({ isOpen, editingItem, onClose, onSave }) {
-  const [form, setForm] = useState(EMPTY_FORM);
+const EMPTY_IDEA = {
+  title: '',
+  status: 'idea',
+  content: '',
+};
+
+export default function ItemFormModal({
+  isOpen,
+  type,
+  editingItem,
+  saving,
+  onClose,
+  onSave,
+}) {
+  const isArchive = type === 'archive';
+  const [archiveForm, setArchiveForm] = useState(EMPTY_ARCHIVE);
+  const [ideaForm, setIdeaForm] = useState(EMPTY_IDEA);
 
   useEffect(() => {
-    if (editingItem) {
-      setForm({
-        category: editingItem.category,
-        title: editingItem.title,
-        source: editingItem.source || '',
-        status: editingItem.status,
-        summary: editingItem.summary,
-        notes: editingItem.notes || '',
-        tagsInput: (editingItem.tags || []).join(', '),
-      });
+    if (!isOpen) return;
+
+    if (isArchive) {
+      if (editingItem) {
+        setArchiveForm({
+          title: editingItem.title || '',
+          summary: editingItem.summary || '',
+          tagsInput: (editingItem.tags || []).join(', '),
+          url: editingItem.url || '',
+        });
+      } else {
+        setArchiveForm(EMPTY_ARCHIVE);
+      }
     } else {
-      setForm(EMPTY_FORM);
+      if (editingItem) {
+        setIdeaForm({
+          title: editingItem.title || '',
+          status: editingItem.status || 'idea',
+          content: editingItem.content || '',
+        });
+      } else {
+        setIdeaForm(EMPTY_IDEA);
+      }
     }
-  }, [editingItem, isOpen]);
+  }, [isOpen, isArchive, editingItem]);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!form.title.trim() || !form.summary.trim()) return;
+    if (saving) return;
 
-    const parsedTags = form.tagsInput
-      .split(',')
-      .map((t) => t.trim().replace(/^#/, ''))
-      .filter(Boolean);
+    if (isArchive) {
+      if (!archiveForm.title.trim() || !archiveForm.summary.trim()) return;
+      const tags = archiveForm.tagsInput
+        .split(',')
+        .map((t) => t.trim().replace(/^#/, ''))
+        .filter(Boolean);
 
-    const today = new Date().toISOString().slice(0, 10);
-
-    onSave({
-      id: editingItem ? editingItem.id : `item-${Date.now()}`,
-      category: form.category,
-      title: form.title.trim(),
-      source: form.source.trim(),
-      status: form.status,
-      starred: editingItem ? editingItem.starred : false,
-      updatedAt: today,
-      summary: form.summary.trim(),
-      notes: form.notes.trim(),
-      tags: parsedTags,
-    });
+      onSave({
+        title: archiveForm.title.trim(),
+        summary: archiveForm.summary.trim(),
+        tags,
+        url: archiveForm.url.trim(),
+      });
+    } else {
+      if (!ideaForm.title.trim() || !ideaForm.content.trim()) return;
+      onSave({
+        title: ideaForm.title.trim(),
+        status: ideaForm.status,
+        content: ideaForm.content.trim(),
+      });
+    }
   };
 
   return (
@@ -70,7 +95,13 @@ export default function ItemFormModal({ isOpen, editingItem, onClose, onSave }) 
         {/* 헤더 */}
         <div className="flex items-center justify-between border-b border-stone-100 px-6 py-4">
           <h2 className="font-serif-kr text-lg font-bold text-slate-900">
-            {editingItem ? '아카이브 항목 수정' : '새 연구 자료 · 아이디어 추가'}
+            {isArchive
+              ? editingItem
+                ? '연구 자료 수정'
+                : '새 연구 자료 등록'
+              : editingItem
+                ? '콘텐츠 아이디어 수정'
+                : '새 콘텐츠 아이디어 · 초고 작성'}
           </h2>
           <button
             type="button"
@@ -84,24 +115,88 @@ export default function ItemFormModal({ isOpen, editingItem, onClose, onSave }) 
 
         {/* 폼 본문 */}
         <form onSubmit={handleSubmit} className="overflow-y-auto px-6 py-5">
-          <div className="space-y-4">
-            {/* 카테고리 & 상태 */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {isArchive ? (
+            <div className="space-y-4">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                  카테고리
+                  연구 자료 제목 <span className="text-rose-500">*</span>
                 </label>
-                <select
-                  value={form.category}
-                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                <input
+                  type="text"
+                  required
+                  placeholder="예: 생성형 AI 시대의 비판적 사고와 교육철학적 성찰"
+                  value={archiveForm.title}
+                  onChange={(e) =>
+                    setArchiveForm({ ...archiveForm, title: e.target.value })
+                  }
                   className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-                >
-                  {CATEGORIES.filter((c) => c.id !== 'all').map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.label}
-                    </option>
-                  ))}
-                </select>
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  핵심 요약 및 연구 메모 <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  required
+                  rows={4}
+                  placeholder="논문의 핵심 논점, 시사점, 후속 연구 아이디어 등을 정리해 보세요."
+                  value={archiveForm.summary}
+                  onChange={(e) =>
+                    setArchiveForm({ ...archiveForm, summary: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  키워드 태그 (쉼표로 구분)
+                </label>
+                <input
+                  type="text"
+                  placeholder="예: AI교육, 교육철학, 형성평가"
+                  value={archiveForm.tagsInput}
+                  onChange={(e) =>
+                    setArchiveForm({ ...archiveForm, tagsInput: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <LinkIcon className="h-3.5 w-3.5 text-indigo-500" />
+                  외부 링크 URL (선택)
+                </label>
+                <input
+                  type="url"
+                  placeholder="https://drive.google.com/... 또는 학술지/Notion 주소"
+                  value={archiveForm.url}
+                  onChange={(e) =>
+                    setArchiveForm({ ...archiveForm, url: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                />
+                <p className="mt-1.5 text-[11px] text-slate-400">
+                  파일은 직접 업로드하지 않고 Google Drive, 학술지 원문, Notion 공유 링크를 입력해 주세요.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  아이디어 · 콘텐츠 제목 <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="예: 예비교사를 위한 하브루타 + AI 피드백 워크숍"
+                  value={ideaForm.title}
+                  onChange={(e) => setIdeaForm({ ...ideaForm, title: e.target.value })}
+                  className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                />
               </div>
 
               <div>
@@ -109,107 +204,51 @@ export default function ItemFormModal({ isOpen, editingItem, onClose, onSave }) 
                   진행 상태
                 </label>
                 <select
-                  value={form.status}
-                  onChange={(e) => setForm({ ...form, status: e.target.value })}
+                  value={ideaForm.status}
+                  onChange={(e) => setIdeaForm({ ...ideaForm, status: e.target.value })}
                   className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
                 >
-                  {STATUS_OPTIONS.map((opt) => (
+                  {IDEA_STATUS_OPTIONS.map((opt) => (
                     <option key={opt.id} value={opt.id}>
                       {opt.label}
                     </option>
                   ))}
                 </select>
               </div>
-            </div>
 
-            {/* 제목 */}
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                제목 <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="예: AI 시대 예비교사 수업 설계 역량 연구"
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-              />
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  본문 내용 · 초고 작성 <span className="text-rose-500">*</span>
+                </label>
+                <textarea
+                  required
+                  rows={7}
+                  placeholder="강의안 흐름, 칼럼 목차, 유튜브 대본 초고 등을 자유롭게 작성하세요."
+                  value={ideaForm.content}
+                  onChange={(e) => setIdeaForm({ ...ideaForm, content: e.target.value })}
+                  className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
             </div>
-
-            {/* 출처 / 채널 */}
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                출처 · 강의명 · 발행 채널
-              </label>
-              <input
-                type="text"
-                placeholder="예: 교육학연구 2026 / 학부 전공강의 / 브런치 연재"
-                value={form.source}
-                onChange={(e) => setForm({ ...form, source: e.target.value })}
-                className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-              />
-            </div>
-
-            {/* 핵심 요약 */}
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                한눈에 보는 핵심 요약 <span className="text-rose-500">*</span>
-              </label>
-              <textarea
-                required
-                rows={2}
-                placeholder="카드 목록에 표시될 1~2줄 핵심 요약을 적어주세요."
-                value={form.summary}
-                onChange={(e) => setForm({ ...form, summary: e.target.value })}
-                className="w-full resize-none rounded-xl border border-stone-200 bg-stone-50/50 px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-              />
-            </div>
-
-            {/* 상세 연구 노트 */}
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                상세 연구 메모 · 아이디어 전개
-              </label>
-              <textarea
-                rows={5}
-                placeholder="주요 인용구, 수업 진행 순서, 후속 연구 질문 등을 자유롭게 기록하세요."
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-              />
-            </div>
-
-            {/* 키워드 태그 */}
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                키워드 태그 (쉼표로 구분)
-              </label>
-              <input
-                type="text"
-                placeholder="예: AI교육, 교수설계, 형성평가"
-                value={form.tagsInput}
-                onChange={(e) => setForm({ ...form, tagsInput: e.target.value })}
-                className="w-full rounded-xl border border-stone-200 bg-stone-50/50 px-3.5 py-2.5 text-sm text-slate-800 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100"
-              />
-            </div>
-          </div>
+          )}
 
           {/* 하단 버튼 */}
           <div className="mt-6 flex items-center justify-end gap-2 border-t border-stone-100 pt-4">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-stone-100"
+              disabled={saving}
+              className="rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-stone-100 disabled:opacity-50"
             >
               취소
             </button>
             <button
               type="submit"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700"
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
-              {editingItem ? '수정 저장' : '아카이브에 저장'}
+              {saving ? '클라우드에 저장 중...' : editingItem ? '수정 저장' : '클라우드에 저장'}
             </button>
           </div>
         </form>

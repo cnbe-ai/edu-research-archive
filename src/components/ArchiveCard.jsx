@@ -1,15 +1,21 @@
-import { BookOpen, Calendar, Lightbulb, PenTool, Star, ArrowUpRight } from 'lucide-react';
-import { getCategoryMeta, getStatusMeta } from '../data/sampleData';
+import {
+  BookOpen,
+  Calendar,
+  Edit3,
+  ExternalLink,
+  Trash2,
+} from 'lucide-react';
+import { formatFirestoreDate, normalizeExternalUrl } from '../data/sampleData';
 
-function CategoryIcon({ category }) {
-  if (category === 'paper') return <BookOpen className="h-3.5 w-3.5" />;
-  if (category === 'lecture') return <Lightbulb className="h-3.5 w-3.5" />;
-  return <PenTool className="h-3.5 w-3.5" />;
-}
-
-export default function ArchiveCard({ item, onSelect, onToggleStar, onTagClick }) {
-  const category = getCategoryMeta(item.category);
-  const status = getStatusMeta(item.status);
+export default function ArchiveCard({
+  item,
+  isAdmin,
+  onSelect,
+  onEdit,
+  onDelete,
+  onTagClick,
+}) {
+  const safeUrl = normalizeExternalUrl(item.url);
 
   return (
     <article
@@ -17,30 +23,39 @@ export default function ArchiveCard({ item, onSelect, onToggleStar, onTagClick }
       className="group relative flex cursor-pointer flex-col justify-between rounded-2xl border border-stone-200/90 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-[0_12px_30px_rgba(15,23,42,0.07)]"
     >
       <div>
-        {/* 상단 카테고리 배지 & 즐겨찾기 버튼 */}
+        {/* 상단 배지 & 관리자 액션 */}
         <div className="mb-3 flex items-center justify-between gap-2">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${category.badgeClass}`}
-          >
-            <CategoryIcon category={item.category} />
-            {category.label}
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-200/80">
+            <BookOpen className="h-3.5 w-3.5" />
+            연구 자료
           </span>
 
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleStar(item.id);
-            }}
-            aria-label={item.starred ? '즐겨찾기 해제' : '즐겨찾기 추가'}
-            className={`rounded-full p-1.5 transition-colors ${
-              item.starred
-                ? 'bg-amber-50 text-amber-500 hover:bg-amber-100'
-                : 'text-slate-300 hover:bg-stone-100 hover:text-amber-400'
-            }`}
-          >
-            <Star className={`h-4 w-4 ${item.starred ? 'fill-amber-400' : ''}`} />
-          </button>
+          {isAdmin && (
+            <div className="flex items-center gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit(item);
+                }}
+                aria-label="연구 자료 수정"
+                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
+              >
+                <Edit3 className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete(item);
+                }}
+                aria-label="연구 자료 삭제"
+                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* 제목 */}
@@ -48,18 +63,15 @@ export default function ArchiveCard({ item, onSelect, onToggleStar, onTagClick }
           {item.title}
         </h3>
 
-        {/* 출처 / 채널 */}
-        {item.source && (
-          <p className="mb-3 truncate text-xs font-medium text-slate-500">{item.source}</p>
-        )}
-
-        {/* 핵심 요약 */}
-        <p className="mb-4 line-clamp-3 text-sm leading-relaxed text-slate-600">{item.summary}</p>
+        {/* 요약 */}
+        <p className="mb-4 line-clamp-3 text-sm leading-relaxed text-slate-600">
+          {item.summary}
+        </p>
       </div>
 
-      {/* 하단 태그 & 메타 정보 */}
+      {/* 하단 태그 & 링크 / 작성일 */}
       <div className="space-y-3 border-t border-stone-100 pt-3.5">
-        {item.tags.length > 0 && (
+        {Array.isArray(item.tags) && item.tags.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {item.tags.slice(0, 4).map((tag) => (
               <button
@@ -77,18 +89,26 @@ export default function ArchiveCard({ item, onSelect, onToggleStar, onTagClick }
           </div>
         )}
 
-        <div className="flex items-center justify-between text-xs">
-          <span className={`rounded-md px-2 py-0.5 font-medium ${status.className}`}>
-            {status.label}
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="inline-flex items-center gap-1 text-slate-400">
+            <Calendar className="h-3.5 w-3.5" />
+            {formatFirestoreDate(item.createdAt)}
           </span>
 
-          <div className="flex items-center gap-2 text-slate-400">
-            <span className="inline-flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5" />
-              {item.updatedAt}
-            </span>
-            <ArrowUpRight className="h-3.5 w-3.5 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-indigo-500" />
-          </div>
+          {safeUrl ? (
+            <a
+              href={safeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-700 transition-colors hover:bg-indigo-100"
+            >
+              외부 자료 열기
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          ) : (
+            <span className="text-slate-300">링크 없음</span>
+          )}
         </div>
       </div>
     </article>
